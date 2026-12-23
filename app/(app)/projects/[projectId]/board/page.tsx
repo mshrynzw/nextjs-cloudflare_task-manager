@@ -128,6 +128,7 @@ export default async function ProjectBoardPage({
             name: member.name,
             image: member.image,
           }))}
+          currentUserId={userId}
           search={search}
           priority={priority}
           canEdit={project.canEdit}

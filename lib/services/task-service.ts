@@ -1,5 +1,10 @@
-import { forbidden, notFound } from "@/lib/api/errors";
-import { fromUnixDate, toUnixDate } from "@/lib/api/schemas";
+import {
+  conflict,
+  forbidden,
+  notFound,
+  validationError,
+} from "@/lib/api/errors";
+import { fromUnixDate, requireUnixDate } from "@/lib/api/schemas";
 import { findProjectMembership } from "@/lib/auth/membership";
 import {
   requireProjectWriteAccess,
@@ -19,6 +24,7 @@ import {
   type ListTasksQuery,
 } from "@/lib/repositories/task-repository";
 import {
+  countChecklistForTask,
   createChecklistItem,
   createComment,
   deleteChecklistItem,
@@ -30,6 +36,13 @@ import {
   updateChecklistItem,
   updateComment,
 } from "@/lib/repositories/support-repository";
+import {
+  assertTaskDueWithinTicket,
+  assertTicketDueDateFitsTasks,
+  parseRequiredDueDate,
+  requireProjectAssignee,
+  reconcileTicketAfterTaskChange,
+} from "@/lib/services/ticket-rules";
 
 function asRole(role: string): MembershipRole {
   return role as MembershipRole;
@@ -62,7 +75,7 @@ async function requireTaskAccess(
   return task;
 }
 
-function serializeTask(
+function serializeTicket(
   task: NonNullable<Awaited<ReturnType<typeof findTaskById>>>,
 ) {
   return {
@@ -81,6 +94,33 @@ function serializeTask(
   };
 }
 
+function serializeWorkTask(
+  item: NonNullable<Awaited<ReturnType<typeof findChecklistItemById>>>,
+) {
+  return {
+    id: item.id,
+    title: item.title,
+    completed: Boolean(item.completed),
+    assigneeId: item.assigneeId,
+    dueDate: fromUnixDate(item.dueDate),
+    position: item.position,
+  };
+}
+
+async function assertCanMarkDone(
+  db: AppDatabase,
+  ticketId: string,
+  nextStatus: string | undefined,
+) {
+  if (nextStatus !== "done") {
+    return;
+  }
+  const items = await listChecklistForTask(db, ticketId);
+  if (items.some((item) => !item.completed)) {
+    throw conflict("Complete every task before moving this ticket to Done.");
+  }
+}
+
 export async function getTasksForProject(
   db: AppDatabase,
   userId: string,
@@ -89,7 +129,7 @@ export async function getTasksForProject(
 ) {
   await requireProjectAccess(db, userId, projectId);
   const rows = await listTasksForProject(db, projectId, query);
-  return rows.map(serializeTask);
+  return rows.map(serializeTicket);
 }
 
 export async function createTaskForProject(
@@ -101,8 +141,12 @@ export async function createTaskForProject(
     description?: string | null;
     status?: string;
     priority?: string;
-    assigneeId?: string | null;
-    dueDate?: string | null;
+    dueDate?: string;
+    firstTask?: {
+      title?: string;
+      assigneeId?: string;
+      dueDate?: string;
+    };
   },
 ) {
   await requireProjectAccess(db, userId, projectId, "member");
@@ -111,7 +155,21 @@ export async function createTaskForProject(
     throw notFound("Project not found");
   }
 
+  const ticketDue = parseRequiredDueDate(input.dueDate);
+  const firstTaskDue = parseRequiredDueDate(
+    input.firstTask?.dueDate,
+    ticketDue.iso,
+  );
+  assertTaskDueWithinTicket(firstTaskDue.iso, ticketDue.iso);
+
+  const firstAssigneeId = input.firstTask?.assigneeId ?? userId;
+  await requireProjectAssignee(db, projectId, firstAssigneeId);
+
   const status = input.status ?? "todo";
+  if (status === "done") {
+    throw conflict("Create the ticket first, then complete its tasks.");
+  }
+
   const position = await getNextTaskPosition(db, projectId, status);
   const task = await createTask(db, {
     projectId,
@@ -119,22 +177,34 @@ export async function createTaskForProject(
     description: input.description,
     status,
     priority: input.priority ?? "medium",
-    assigneeId: input.assigneeId,
+    assigneeId: null,
     reporterId: userId,
-    dueDate: toUnixDate(input.dueDate ?? undefined),
+    dueDate: ticketDue.unix,
     position,
+  });
+
+  if (!task) {
+    throw notFound("Task not found");
+  }
+
+  await createChecklistItem(db, {
+    taskId: task.id,
+    title: input.firstTask?.title ?? input.title,
+    assigneeId: firstAssigneeId,
+    dueDate: firstTaskDue.unix,
+    position: 1,
   });
 
   await createActivity(db, {
     workspaceId: project.workspaceId,
     projectId,
-    taskId: task?.id,
+    taskId: task.id,
     userId,
     action: "task_created",
     metadata: { title: input.title },
   });
 
-  return task ? serializeTask(task) : null;
+  return serializeTicket(task);
 }
 
 export async function getTaskDetail(
@@ -149,13 +219,8 @@ export async function getTaskDetail(
   ]);
 
   return {
-    ...serializeTask(task),
-    checklist: checklist.map((item) => ({
-      id: item.id,
-      title: item.title,
-      completed: Boolean(item.completed),
-      position: item.position,
-    })),
+    ...serializeTicket(task),
+    checklist: checklist.map((item) => serializeWorkTask(item)),
     comments: comments.map((item) => ({
       id: item.id,
       content: item.content,
@@ -176,8 +241,7 @@ export async function updateTaskForUser(
     description: string | null;
     status: string;
     priority: string;
-    assigneeId: string | null;
-    dueDate: string | null;
+    dueDate: string;
   }>,
 ) {
   const existing = await requireTaskAccess(db, userId, taskId, "member");
@@ -186,16 +250,32 @@ export async function updateTaskForUser(
     throw notFound("Project not found");
   }
 
+  const nextDueIso =
+    input.dueDate ?? fromUnixDate(existing.dueDate) ?? undefined;
+  if (!nextDueIso) {
+    throw validationError("Ticket due date is required.");
+  }
+  if (input.dueDate) {
+    await assertTicketDueDateFitsTasks(db, taskId, input.dueDate);
+  }
+
+  await assertCanMarkDone(db, taskId, input.status);
+
+  const nextStatus = input.status ?? existing.status;
+  const enteringDone = nextStatus === "done" && existing.status !== "done";
+  const leavingDone = nextStatus !== "done" && existing.status === "done";
+
   const updated = await updateTask(db, taskId, {
     title: input.title,
     description: input.description,
     status: input.status,
     priority: input.priority,
-    assigneeId: input.assigneeId,
-    dueDate:
-      input.dueDate === undefined
-        ? undefined
-        : toUnixDate(input.dueDate ?? undefined),
+    dueDate: requireUnixDate(nextDueIso),
+    statusBeforeDone: enteringDone
+      ? existing.status
+      : leavingDone
+        ? null
+        : undefined,
     completedAt:
       input.status === undefined
         ? undefined
@@ -219,21 +299,7 @@ export async function updateTaskForUser(
     });
   }
 
-  if (
-    input.assigneeId !== undefined &&
-    input.assigneeId !== existing.assigneeId
-  ) {
-    await createActivity(db, {
-      workspaceId: project.workspaceId,
-      projectId: existing.projectId,
-      taskId,
-      userId,
-      action: "task_assignee_changed",
-      metadata: { assigneeId: input.assigneeId },
-    });
-  }
-
-  return serializeTask(updated);
+  return serializeTicket(updated);
 }
 
 export async function deleteTaskForUser(
@@ -267,9 +333,19 @@ export async function updateTaskPositionForUser(
     throw notFound("Project not found");
   }
 
+  await assertCanMarkDone(db, taskId, input.status);
+
+  const enteringDone = input.status === "done" && existing.status !== "done";
+  const leavingDone = input.status !== "done" && existing.status === "done";
+
   const updated = await updateTask(db, taskId, {
     status: input.status,
     position: input.position,
+    statusBeforeDone: enteringDone
+      ? existing.status
+      : leavingDone
+        ? null
+        : undefined,
     completedAt:
       input.status === "done"
         ? (existing.completedAt ?? Math.floor(Date.now() / 1000))
@@ -307,29 +383,43 @@ export async function getChecklist(
 ) {
   await requireTaskAccess(db, userId, taskId);
   const items = await listChecklistForTask(db, taskId);
-  return items.map((item) => ({
-    id: item.id,
-    title: item.title,
-    completed: Boolean(item.completed),
-    position: item.position,
-  }));
+  return items.map((item) => serializeWorkTask(item));
 }
 
 export async function addChecklistItem(
   db: AppDatabase,
   userId: string,
   taskId: string,
-  title: string,
+  input: { title: string; assigneeId?: string; dueDate?: string },
 ) {
-  await requireTaskAccess(db, userId, taskId, "member");
+  const ticket = await requireTaskAccess(db, userId, taskId, "member");
+  const ticketDue = fromUnixDate(ticket.dueDate);
+  if (!ticketDue) {
+    throw validationError("Ticket due date is required.");
+  }
+
+  const due = parseRequiredDueDate(input.dueDate, ticketDue);
+  assertTaskDueWithinTicket(due.iso, ticketDue);
+  const assigneeId = input.assigneeId ?? userId;
+  await requireProjectAssignee(db, ticket.projectId, assigneeId);
+
   const existing = await listChecklistForTask(db, taskId);
-  const position = existing.length + 1;
-  const item = await createChecklistItem(db, { taskId, title, position });
+  const item = await createChecklistItem(db, {
+    taskId,
+    title: input.title,
+    assigneeId,
+    dueDate: due.unix,
+    position: existing.length + 1,
+  });
+
+  if (!item) {
+    return null;
+  }
+
+  const ticketState = await reconcileTicketAfterTaskChange(db, ticket);
   return {
-    id: item?.id,
-    title: item?.title,
-    completed: false,
-    position: item?.position,
+    ...serializeWorkTask(item),
+    ticket: ticketState,
   };
 }
 
@@ -337,25 +427,48 @@ export async function patchChecklistItem(
   db: AppDatabase,
   userId: string,
   checklistId: string,
-  input: Partial<{ title: string; completed: boolean; position: number }>,
+  input: Partial<{
+    title: string;
+    completed: boolean;
+    position: number;
+    assigneeId: string;
+    dueDate: string;
+  }>,
 ) {
   const item = await findChecklistItemById(db, checklistId);
   if (!item) {
     throw notFound("Checklist item not found");
   }
-  await requireTaskAccess(db, userId, item.taskId, "member");
+  const ticket = await requireTaskAccess(db, userId, item.taskId, "member");
+  const ticketDue = fromUnixDate(ticket.dueDate);
+  if (!ticketDue) {
+    throw validationError("Ticket due date is required.");
+  }
+
+  if (input.assigneeId) {
+    await requireProjectAssignee(db, ticket.projectId, input.assigneeId);
+  }
+  if (input.dueDate) {
+    assertTaskDueWithinTicket(input.dueDate, ticketDue);
+  }
+
   const updated = await updateChecklistItem(db, checklistId, {
     title: input.title,
     completed:
       input.completed === undefined ? undefined : input.completed ? 1 : 0,
     position: input.position,
+    assigneeId: input.assigneeId,
+    dueDate: input.dueDate ? requireUnixDate(input.dueDate) : undefined,
   });
-  return {
-    id: updated?.id,
-    title: updated?.title,
-    completed: Boolean(updated?.completed),
-    position: updated?.position,
-  };
+
+  const ticketState = await reconcileTicketAfterTaskChange(db, ticket);
+
+  return updated
+    ? {
+        ...serializeWorkTask(updated),
+        ticket: ticketState,
+      }
+    : null;
 }
 
 export async function removeChecklistItem(
@@ -367,9 +480,14 @@ export async function removeChecklistItem(
   if (!item) {
     throw notFound("Checklist item not found");
   }
-  await requireTaskAccess(db, userId, item.taskId, "member");
+  const ticket = await requireTaskAccess(db, userId, item.taskId, "member");
+  const count = await countChecklistForTask(db, item.taskId);
+  if (count <= 1) {
+    throw conflict("A ticket must keep at least one task.");
+  }
   await deleteChecklistItem(db, checklistId);
-  return { deleted: true };
+  const ticketState = await reconcileTicketAfterTaskChange(db, ticket);
+  return { deleted: true, ticket: ticketState };
 }
 
 export async function getComments(

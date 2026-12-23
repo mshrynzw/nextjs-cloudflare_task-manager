@@ -132,9 +132,11 @@ export async function getAnalyticsPageData(
   ]);
 
   const scoped = scopeTasks(tasks, projectId);
+  const overview = buildOverview(scoped);
+  overview.activeMembers = workloadRows.length;
 
   return {
-    overview: buildOverview(scoped),
+    overview,
     trend: buildCompletionTrend(scoped, days),
     distribution: buildTaskDistribution(scoped),
     priorities: buildPriorityBreakdown(scoped),

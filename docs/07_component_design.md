@@ -104,13 +104,13 @@ docs/component-design/
 
 ---
 
-### Task
+### Ticket / Task
 
-- TaskCard
-- TaskRow
-- TaskHeader
-- Checklist
-- ChecklistItem
+- TicketCard
+- TicketRow
+- TicketHeader
+- TaskList
+- TaskItem
 
 ---
 
@@ -328,6 +328,7 @@ features/**/components
 
 - ProjectCard
 - TaskCard
+- TicketCompletionDialog（全タスク完了時のレビュー/完了選択、全完了から外れるときの復帰確認）
 - UserCard
 - KPI Card
 - EventCard

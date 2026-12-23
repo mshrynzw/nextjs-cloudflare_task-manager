@@ -50,6 +50,14 @@ export function toUnixDate(value: string | null | undefined): number | null {
   return Math.floor(date.getTime() / 1000);
 }
 
+export function requireUnixDate(value: string): number {
+  const unix = toUnixDate(value);
+  if (unix === null) {
+    throw new Error("Invalid date");
+  }
+  return unix;
+}
+
 export function fromUnixDate(value: number | null | undefined): string | null {
   if (value == null) {
     return null;

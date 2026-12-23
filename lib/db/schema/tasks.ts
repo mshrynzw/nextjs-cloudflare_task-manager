@@ -24,12 +24,13 @@ export const tasks = sqliteTable(
     assigneeId: text("assignee_id").references(() => users.id),
     reporterId: text("reporter_id").references(() => users.id),
     startDate: integer("start_date"),
-    dueDate: integer("due_date"),
+    dueDate: integer("due_date").notNull(),
     position: real("position").notNull(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     completedAt: integer("completed_at"),
     archivedAt: integer("archived_at"),
+    statusBeforeDone: text("status_before_done"),
   },
   (table) => [
     index("tasks_project_id_idx").on(table.projectId),
@@ -50,11 +51,19 @@ export const checklistItems = sqliteTable(
       .references(() => tasks.id),
     title: text("title").notNull(),
     completed: integer("completed").notNull().default(0),
+    assigneeId: text("assignee_id")
+      .notNull()
+      .references(() => users.id),
+    dueDate: integer("due_date").notNull(),
     position: real("position").notNull(),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("checklist_items_task_id_idx").on(table.taskId)],
+  (table) => [
+    index("checklist_items_task_id_idx").on(table.taskId),
+    index("checklist_items_assignee_id_idx").on(table.assigneeId),
+    index("checklist_items_due_date_idx").on(table.dueDate),
+  ],
 );
 
 export const taskTags = sqliteTable(

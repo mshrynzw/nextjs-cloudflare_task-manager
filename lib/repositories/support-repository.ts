@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { AppDatabase } from "@/lib/db/client";
 import {
   canReadLinkedProjectOrUnscopedSql,
@@ -101,7 +101,14 @@ export async function findChecklistItemById(
 
 export async function createChecklistItem(
   db: AppDatabase,
-  input: { taskId: string; title: string; position: number },
+  input: {
+    taskId: string;
+    title: string;
+    position: number;
+    assigneeId: string;
+    dueDate: number;
+    completed?: number;
+  },
 ) {
   const timestamp = nowUnix();
   return db
@@ -110,7 +117,9 @@ export async function createChecklistItem(
       id: createId("checklist"),
       taskId: input.taskId,
       title: input.title,
-      completed: 0,
+      completed: input.completed ?? 0,
+      assigneeId: input.assigneeId,
+      dueDate: input.dueDate,
       position: input.position,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -122,7 +131,13 @@ export async function createChecklistItem(
 export async function updateChecklistItem(
   db: AppDatabase,
   checklistId: string,
-  input: Partial<{ title: string; completed: number; position: number }>,
+  input: Partial<{
+    title: string;
+    completed: number;
+    position: number;
+    assigneeId: string;
+    dueDate: number;
+  }>,
 ) {
   return db
     .update(checklistItems)
@@ -140,6 +155,37 @@ export async function deleteChecklistItem(
     .delete(checklistItems)
     .where(eq(checklistItems.id, checklistId))
     .run();
+}
+
+export async function countChecklistForTask(db: AppDatabase, taskId: string) {
+  const items = await listChecklistForTask(db, taskId);
+  return items.length;
+}
+
+export async function countIncompleteAssignedTasks(
+  db: AppDatabase,
+  userId: string,
+  projectIds: string[],
+) {
+  if (projectIds.length === 0) {
+    return 0;
+  }
+
+  const rows = await db
+    .select({ id: checklistItems.id })
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
+    .where(
+      and(
+        eq(checklistItems.assigneeId, userId),
+        eq(checklistItems.completed, 0),
+        inArray(tasks.projectId, projectIds),
+        isNull(tasks.archivedAt),
+      ),
+    )
+    .all();
+
+  return rows.length;
 }
 
 export async function listNotificationsForUser(

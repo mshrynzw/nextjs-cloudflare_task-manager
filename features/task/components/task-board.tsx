@@ -47,6 +47,7 @@ interface TaskBoardProps {
   projectId: string;
   initialTasks: BoardTask[];
   members: BoardMember[];
+  currentUserId: string;
   search?: string;
   priority?: string;
   canEdit?: boolean;
@@ -91,6 +92,7 @@ export function TaskBoard({
   projectId,
   initialTasks,
   members,
+  currentUserId,
   search = "",
   priority = "",
   canEdit = true,
@@ -358,6 +360,7 @@ export function TaskBoard({
           <CreateTaskButton
             projectId={projectId}
             members={members}
+            currentUserId={currentUserId}
             onCreated={() => router.refresh()}
           />
         ) : (
@@ -449,6 +452,7 @@ export function TaskBoard({
       <CreateTaskDialog
         projectId={projectId}
         members={members}
+        currentUserId={currentUserId}
         defaultStatus={createStatus ?? mobileStatus}
         open={createStatus !== null}
         onOpenChange={(open) => {

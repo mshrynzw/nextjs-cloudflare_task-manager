@@ -98,6 +98,6 @@ describe("authorization data model", () => {
     expect(workspace?.createdBy).toBe(seeded.userId);
     expect(project?.workspaceId).toBe(seeded.workspaceId);
     expect(task?.projectId).toBe(seeded.projectId);
-    expect(task?.assigneeId).toBe(seeded.userId);
+    expect(task?.dueDate).toBeTruthy();
   });
 });

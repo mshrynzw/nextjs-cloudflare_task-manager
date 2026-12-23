@@ -11,11 +11,6 @@ export const GET = withApiAuth(async (_request, { params, user }) => {
 
 export const POST = withApiAuth(async (request, { params, user }) => {
   const body = createChecklistBodySchema.parse(await parseJsonBody(request));
-  const data = await addChecklistItem(
-    getDb(),
-    user.userId,
-    params.taskId,
-    body.title,
-  );
+  const data = await addChecklistItem(getDb(), user.userId, params.taskId, body);
   return jsonCreated(data);
 });

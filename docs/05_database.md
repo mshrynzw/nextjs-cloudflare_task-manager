@@ -438,9 +438,9 @@ Workspace Member を削除した場合、アプリケーション層で次を行
 
 ---
 
-## 20. Tasks
+## 20. Tickets
 
-タスク情報を管理する。
+画面上のチケットを管理する。物理テーブル名は互換のため `tasks` のままとする。
 
 ### Table
 
@@ -450,23 +450,24 @@ tasks
 
 ### Columns
 
-| Column       | Type    | Nullable | Description          |
-| ------------ | ------- | -------: | -------------------- |
-| id           | TEXT    |       No | Task ID              |
-| project_id   | TEXT    |       No | Project ID           |
-| title        | TEXT    |       No | Task Title           |
-| description  | TEXT    |      Yes | Description          |
-| status       | TEXT    |       No | Task Status          |
-| priority     | TEXT    |       No | Priority             |
-| assignee_id  | TEXT    |      Yes | Assigned User        |
-| reporter_id  | TEXT    |      Yes | Reporter             |
-| start_date   | INTEGER |      Yes | Start Date           |
-| due_date     | INTEGER |      Yes | Due Date             |
-| position     | REAL    |       No | Kanban Position      |
-| created_at   | INTEGER |       No | Created timestamp    |
-| updated_at   | INTEGER |       No | Updated timestamp    |
-| completed_at | INTEGER |      Yes | Completion timestamp |
-| archived_at  | INTEGER |      Yes | Archived timestamp   |
+| Column              | Type    | Nullable | Description                          |
+| ------------------- | ------- | -------: | ------------------------------------ |
+| id                  | TEXT    |       No | Ticket ID                            |
+| project_id          | TEXT    |       No | Project ID                           |
+| title               | TEXT    |       No | Ticket Title                         |
+| description         | TEXT    |      Yes | Description                          |
+| status              | TEXT    |       No | Ticket Status                        |
+| priority            | TEXT    |       No | Priority                             |
+| assignee_id         | TEXT    |      Yes | Unused. Assignees live on tasks      |
+| reporter_id         | TEXT    |      Yes | Reporter                             |
+| start_date          | INTEGER |      Yes | Start Date                           |
+| due_date            | INTEGER |       No | Due Date                             |
+| position            | REAL    |       No | Kanban Position                      |
+| status_before_done  | TEXT    |      Yes | Status before entering Done          |
+| created_at          | INTEGER |       No | Created timestamp                    |
+| updated_at          | INTEGER |       No | Updated timestamp                    |
+| completed_at        | INTEGER |      Yes | Completion timestamp                 |
+| archived_at         | INTEGER |      Yes | Archived timestamp                   |
 
 ---
 
@@ -538,9 +539,9 @@ Taskを2と3の間に挿入する場合
 
 ---
 
-## 24. Checklist Items
+## 24. Tasks
 
-Task内のチェックリストを管理する。
+チケット内のタスクを管理する。物理テーブル名は互換のため `checklist_items` のままとする。
 
 ### Table
 
@@ -550,15 +551,23 @@ checklist_items
 
 ### Columns
 
-| Column     | Type    | Nullable | Description       |
-| ---------- | ------- | -------: | ----------------- |
-| id         | TEXT    |       No | Checklist ID      |
-| task_id    | TEXT    |       No | Task ID           |
-| title      | TEXT    |       No | Item Title        |
-| completed  | INTEGER |       No | Completion Flag   |
-| position   | REAL    |       No | Display Order     |
-| created_at | INTEGER |       No | Created timestamp |
-| updated_at | INTEGER |       No | Updated timestamp |
+| Column      | Type    | Nullable | Description         |
+| ----------- | ------- | -------: | ------------------- |
+| id          | TEXT    |       No | Task ID             |
+| task_id     | TEXT    |       No | Parent Ticket ID    |
+| title       | TEXT    |       No | Task Title          |
+| completed   | INTEGER |       No | Completion Flag     |
+| assignee_id | TEXT    |       No | Assigned User       |
+| due_date    | INTEGER |       No | Due Date            |
+| position    | REAL    |       No | Display Order       |
+| created_at  | INTEGER |       No | Created timestamp   |
+| updated_at  | INTEGER |       No | Updated timestamp   |
+
+制約
+
+- チケット作成時にタスクを1件以上作る
+- タスク期限は親チケット期限以前
+- 担当者はプロジェクトメンバー
 
 ---
 
@@ -928,8 +937,11 @@ projects.workspace_id
 tasks.project_id
     → projects.id
 
-tasks.assignee_id
+checklist_items.assignee_id
     → users.id
+
+checklist_items.task_id
+    → tasks.id
 
 comments.task_id
     → tasks.id
@@ -1486,15 +1498,15 @@ tasks
 | Screen         | Main Tables                                                   |
 | -------------- | ------------------------------------------------------------- |
 | Login          | users / accounts / sessions                                   |
-| Dashboard      | projects / tasks / activities / notifications                 |
+| Dashboard      | projects / tasks / checklist_items / activities / notifications |
 | Project List   | projects / project_members / tasks                            |
 | Project Detail | projects / project_members / tasks / activities               |
-| Task Board     | tasks / users / task_tags                                     |
-| Task Detail    | tasks / checklist_items / comments / attachments / activities |
-| Calendar       | tasks / projects                                              |
-| Analytics      | tasks / projects / activities / time_entries                  |
+| Ticket Board   | tasks / checklist_items / users / task_tags                   |
+| Ticket Detail  | tasks / checklist_items / comments / attachments / activities |
+| Calendar       | checklist_items / tasks / projects                            |
+| Analytics      | tasks / checklist_items / projects / activities               |
 | Settings       | users / user_settings                                         |
-| Profile        | users / projects / tasks / activities                         |
+| Profile        | users / projects / checklist_items / activities               |
 
 ---
 

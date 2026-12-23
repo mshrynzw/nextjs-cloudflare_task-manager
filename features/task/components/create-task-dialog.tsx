@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useI18n } from "@/components/providers/locale-provider";
+import { todayIsoDate } from "@/lib/task/dates";
 import { cn } from "@/lib/utils";
 import {
   createTaskAction,
@@ -45,6 +46,7 @@ function SubmitButton() {
 interface CreateTaskDialogProps {
   projectId: string;
   members: BoardMember[];
+  currentUserId: string;
   defaultStatus?: TaskStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -54,15 +56,19 @@ interface CreateTaskDialogProps {
 function CreateTaskForm({
   projectId,
   members,
+  currentUserId,
   defaultStatus,
   onSuccess,
 }: {
   projectId: string;
   members: BoardMember[];
+  currentUserId: string;
   defaultStatus: TaskStatus;
   onSuccess: () => void;
 }) {
   const { t } = useI18n();
+  const today = todayIsoDate();
+  const [ticketDueDate, setTicketDueDate] = useState(today);
   const boundAction = createTaskAction.bind(null, projectId);
   const [state, formAction] = useActionState(
     async (prev: TaskActionState, formData: FormData) => {
@@ -101,14 +107,16 @@ function CreateTaskForm({
           {t.task.status}
           <Select
             name="status"
-            defaultValue={defaultStatus}
+            defaultValue={defaultStatus === "done" ? "todo" : defaultStatus}
             className="mt-1.5"
           >
-            {TASK_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t.taskStatus[status]}
-              </option>
-            ))}
+            {TASK_STATUSES.filter((status) => status !== "done").map(
+              (status) => (
+                <option key={status} value={status}>
+                  {t.taskStatus[status]}
+                </option>
+              ),
+            )}
           </Select>
         </label>
         <label className="block text-sm text-zinc-300">
@@ -122,22 +130,53 @@ function CreateTaskForm({
           </Select>
         </label>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <label className="block text-sm text-zinc-300">
+        {t.task.dueDate}
+        <Input
+          type="date"
+          name="dueDate"
+          required
+          defaultValue={today}
+          className="mt-1.5"
+          onChange={(event) => setTicketDueDate(event.target.value)}
+        />
+      </label>
+      <div className="rounded-xl border border-zinc-800/80 p-3">
+        <p className="mb-3 text-sm font-medium text-zinc-200">
+          {t.task.firstTask}
+        </p>
         <label className="block text-sm text-zinc-300">
-          {t.task.assignee}
-          <Select name="assigneeId" defaultValue="" className="mt-1.5">
-            <option value="">{t.task.unassigned}</option>
-            {members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name ?? member.id}
-              </option>
-            ))}
-          </Select>
+          {t.task.firstTaskTitle}
+          <Input name="firstTaskTitle" maxLength={200} className="mt-1.5" />
         </label>
-        <label className="block text-sm text-zinc-300">
-          {t.task.dueDate}
-          <Input type="date" name="dueDate" className="mt-1.5" />
-        </label>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="block text-sm text-zinc-300">
+            {t.task.assignee}
+            <Select
+              name="firstTaskAssigneeId"
+              defaultValue={currentUserId}
+              required
+              className="mt-1.5"
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name ?? member.id}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label className="block text-sm text-zinc-300">
+            {t.task.dueDate}
+            <Input
+              type="date"
+              name="firstTaskDueDate"
+              required
+              defaultValue={today}
+              max={ticketDueDate}
+              className="mt-1.5"
+            />
+          </label>
+        </div>
       </div>
       {state.status === "error" ? (
         <p className="text-sm text-rose-400" role="alert">
@@ -157,6 +196,7 @@ function CreateTaskForm({
 export function CreateTaskDialog({
   projectId,
   members,
+  currentUserId,
   defaultStatus = "todo",
   open,
   onOpenChange,
@@ -178,6 +218,7 @@ export function CreateTaskDialog({
             key={`${projectId}-${defaultStatus}-${String(open)}`}
             projectId={projectId}
             members={members}
+            currentUserId={currentUserId}
             defaultStatus={defaultStatus}
             onSuccess={() => {
               onCreated?.();
@@ -193,12 +234,14 @@ export function CreateTaskDialog({
 interface CreateTaskButtonProps {
   projectId: string;
   members: BoardMember[];
+  currentUserId: string;
   onCreated?: () => void;
 }
 
 export function CreateTaskButton({
   projectId,
   members,
+  currentUserId,
   onCreated,
 }: CreateTaskButtonProps) {
   const { t } = useI18n();
@@ -211,6 +254,7 @@ export function CreateTaskButton({
       <CreateTaskDialog
         projectId={projectId}
         members={members}
+        currentUserId={currentUserId}
         open={open}
         onOpenChange={setOpen}
         onCreated={onCreated}

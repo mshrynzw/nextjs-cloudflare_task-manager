@@ -142,7 +142,9 @@ export async function getDashboardOverview(
 
 function serializeTaskSummary(task: {
   id: string;
+  ticketId: string;
   title: string;
+  ticketTitle: string;
   status: string;
   priority: string;
   projectId: string;
@@ -151,7 +153,9 @@ function serializeTaskSummary(task: {
 }) {
   return {
     id: task.id,
+    ticketId: task.ticketId,
     title: task.title,
+    ticketTitle: task.ticketTitle,
     status: task.status,
     priority: task.priority,
     projectId: task.projectId,

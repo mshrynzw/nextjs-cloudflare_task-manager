@@ -66,8 +66,8 @@ Task Manager
 | SCR-002 | Dashboard      | `/dashboard`                  | Yes  | P0       | Done |
 | SCR-003 | Project List   | `/projects`                   | Yes  | P0       | Done |
 | SCR-004 | Project Detail | `/projects/[projectId]`       | Yes  | P0       | Done |
-| SCR-005 | Task Board     | `/projects/[projectId]/board` | Yes  | P0       | Done |
-| SCR-006 | Task Detail    | `/projects/[projectId]/tasks/[taskId]` | Yes  | P0       | Done |
+| SCR-005 | Ticket Board   | `/projects/[projectId]/board` | Yes  | P0       | Done |
+| SCR-006 | Ticket Detail  | `/projects/[projectId]/tasks/[taskId]` | Yes  | P0       | Done |
 | SCR-007 | Calendar       | `/calendar`                   | Yes  | P1       | Done |
 | SCR-008 | Analytics      | `/analytics`                  | Yes  | P1       | Done |
 | SCR-009 | Settings       | `/settings`                   | Yes  | P1       | Done |

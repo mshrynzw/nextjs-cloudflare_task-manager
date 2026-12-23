@@ -31,6 +31,7 @@ export async function getCalendarEvents(
     const date = fromUnixDate(row.dueDate)?.slice(0, 10) ?? input.start;
     return {
       id: row.id,
+      ticketId: row.ticketId,
       type: "task" as const,
       title: row.title,
       start: date,

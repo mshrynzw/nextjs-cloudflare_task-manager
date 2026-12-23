@@ -40,6 +40,7 @@ import {
   updateProject,
   type ListProjectsQuery,
 } from "@/lib/repositories/project-repository";
+import { countIncompleteAssignedTasks } from "@/lib/repositories/support-repository";
 
 function asRole(role: string): MembershipRole {
   return role as MembershipRole;
@@ -403,6 +404,15 @@ export async function removeProjectMemberForUser(
     if (ownerCount <= 1) {
       throw forbidden("Cannot remove the last owner");
     }
+  }
+
+  const assignedOpen = await countIncompleteAssignedTasks(db, targetUserId, [
+    projectId,
+  ]);
+  if (assignedOpen > 0) {
+    throw conflict(
+      "Reassign this member's incomplete tasks before removing them.",
+    );
   }
 
   await removeProjectMember(db, projectId, targetUserId);

@@ -34,7 +34,7 @@ Dashboardはログイン後に最初に表示される画面であり、ユー�
 - 最近の更新
 - クイックアクション
 
-KPI Cards、Today's Tasks、Overdue、Upcoming は `tasks.assignee_id = 現在のユーザー` に限定する。
+KPI Cards、Today's Tasks、Overdue、Upcoming は、チケット配下タスクの `checklist_items.assignee_id = 現在のユーザー` に限定する。
 プロジェクト進捗と Recent Activity は既定で `project_members` に現在のユーザーがいるプロジェクトに限定する。
 各パネル右上の Select（`progressScope` / `activityScope`）で `mine`（参加中）と `all`（閲覧可能な全体）を切り替える。
 
@@ -138,7 +138,7 @@ Let's make today productive.
 
 説明
 
-自分が担当する未完了タスク数
+自分が担当する未完了タスク数（チケット配下のタスク）
 
 ---
 
@@ -207,7 +207,7 @@ Project Detail
 
 ## 7. Today's Tasks
 
-自分が担当者の、期限が今日の未完了タスク。
+自分が担当者の、期限が今日の未完了タスク。親チケット名とプロジェクト名を併記し、一覧から完了できる。その完了で親チケットのタスクがすべて終わった場合は、詳細画面と同じくレビューか完了かを選ぶモーダルを出す。
 
 表示件数
 

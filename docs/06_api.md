@@ -561,15 +561,17 @@ GET /api/v1/projects?page=1&limit=20&scope=mine&status=active&sort=updatedAt&ord
 
 ワークスペースからユーザーを削除する。Workspace Owner のみ実行可能。最後の Owner は削除できない。
 
-削除時は、そのワークスペース内のプロジェクトメンバーシップも削除し、担当タスクの `assignee_id` を未割り当てにする。
+削除時は、そのワークスペース内のプロジェクトメンバーシップも削除する。対象ユーザーが未完了タスクの担当者である場合は削除せず、先に担当の付け替えを求める。
 
 ---
 
-## 10. Tasks API
+## 10. Tickets API
+
+パスは互換のため `/tasks` を維持する。レスポンス上のエンティティはチケットである。
 
 ### GET /api/v1/projects/:projectId/tasks
 
-プロジェクト内のタスクを取得する。
+プロジェクト内のチケットを取得する。
 
 #### Query Parameters
 
@@ -613,7 +615,7 @@ GET /api/v1/projects?page=1&limit=20&scope=mine&status=active&sort=updatedAt&ord
 
 ### POST /api/v1/projects/:projectId/tasks
 
-タスクを作成する。
+チケットを作成する。`dueDate` は必須。省略時はサーバーが今日を入れる。作成と同時にタスクを1件作る。
 
 #### Request
 
@@ -623,11 +625,17 @@ GET /api/v1/projects?page=1&limit=20&scope=mine&status=active&sort=updatedAt&ord
   "description": "Implement the new landing page.",
   "status": "todo",
   "priority": "high",
-  "assigneeId": "user_01",
   "dueDate": "2026-08-20",
+  "firstTask": {
+    "title": "Create landing page",
+    "assigneeId": "user_01",
+    "dueDate": "2026-08-20"
+  },
   "tags": ["frontend", "design"]
 }
 ```
+
+`firstTask` を省略した場合、タスク名はチケット名、担当は操作ユーザー、期限はチケット期限とする。
 
 ---
 
@@ -661,19 +669,7 @@ GET /api/v1/projects?page=1&limit=20&scope=mine&status=active&sort=updatedAt&ord
 
 ### PATCH /api/v1/tasks/:taskId
 
-タスクを更新する。
-
-#### Request
-
-```json
-{
-  "title": "Create landing page",
-  "status": "review",
-  "priority": "high",
-  "assigneeId": "user_02",
-  "dueDate": "2026-08-22"
-}
-```
+チケットを更新する。期限を縮めて配下タスクの期限を超える場合は 409 を返し、保存しない。未完了タスクが残るチケットを `done` にはできない。
 
 ---
 
@@ -743,23 +739,27 @@ Kanban Boardでのドラッグ&ドロップに使用する。
 
 ---
 
-## 14. Checklist API
+## 14. Tasks API
+
+パスは互換のため `/checklist` を維持する。対象はチケット配下のタスクである。
 
 ### GET /api/v1/tasks/:taskId/checklist
 
-チェックリストを取得する。
+チケット配下のタスクを取得する。
 
 ---
 
 ### POST /api/v1/tasks/:taskId/checklist
 
-チェックリスト項目を追加する。
+タスクを追加する。担当と期限は必須。期限省略時はチケット期限、担当省略時は操作ユーザー。追加によってチケットが Done のまま未完了タスクを持つ場合は、完了タスク数に応じて進行中または未着手へ移す。レスポンスには PATCH と同様の `ticket` 完了状態を含める。
 
 #### Request
 
 ```json
 {
-  "title": "Create wireframe"
+  "title": "Create wireframe",
+  "assigneeId": "user_01",
+  "dueDate": "2026-08-20"
 }
 ```
 
@@ -767,21 +767,49 @@ Kanban Boardでのドラッグ&ドロップに使用する。
 
 ### PATCH /api/v1/checklist/:checklistId
 
-チェックリスト項目を更新する。
+タスクを更新する。完了状態、担当、期限、タイトルを変更できる。すべて完了しても親チケットは自動で Done にしない。レスポンスの `ticket.prompt` が `choose_close` ならレビューか完了の選択、`confirm_done` なら完了確認をクライアントが表示する。未完了へ戻して Done のままにはできない。その場合サーバーは完了タスク数に応じて進行中または未着手へ移す。
 
 #### Request
 
 ```json
 {
-  "completed": true
+  "completed": true,
+  "assigneeId": "user_01",
+  "dueDate": "2026-08-18"
 }
 ```
+
+#### Response
+
+```json
+{
+  "data": {
+    "id": "checklist_01",
+    "title": "Create wireframe",
+    "completed": true,
+    "assigneeId": "user_01",
+    "dueDate": "2026-08-18",
+    "position": 1,
+    "ticket": {
+      "id": "task_01",
+      "status": "in_progress",
+      "allComplete": true,
+      "completedCount": 2,
+      "totalCount": 2,
+      "prompt": "choose_close",
+      "reopenStatus": null
+    }
+  }
+}
+```
+
+`prompt` は `choose_close` / `confirm_done` / `null`。`reopenStatus` は未完了が残るとき `todo` または `in_progress`。
 
 ---
 
 ### DELETE /api/v1/checklist/:checklistId
 
-チェックリスト項目を削除する。
+タスクを削除する。チケットに残る最後の1件は削除できない。削除後のレスポンスにも `ticket` の完了状態を含める。
 
 ---
 
@@ -841,7 +869,7 @@ Kanban Boardでのドラッグ&ドロップに使用する。
 
 ### GET /api/v1/calendar/events
 
-カレンダー表示用のイベントを取得する。
+カレンダー表示用のイベントを取得する。対象はチケット配下タスクの期限である。`id` はタスク ID、`ticketId` は親チケット ID。
 
 #### Query Parameters
 
@@ -864,7 +892,8 @@ GET /api/v1/calendar/events?start=2026-08-01&end=2026-08-31
 {
   "data": [
     {
-      "id": "task_01",
+      "id": "checklist_01",
+      "ticketId": "task_01",
       "type": "task",
       "title": "Create landing page",
       "start": "2026-08-20",

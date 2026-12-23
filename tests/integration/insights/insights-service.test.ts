@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toDayKey } from "@/lib/services/analytics-service";
 import { createId, nowUnix } from "@/lib/db/id";
 import {
+  checklistItems,
   projectMembers,
   projects,
   tasks,
@@ -69,26 +70,28 @@ async function seedWorkspace() {
 
   const todayStart = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
 
+  const dueTodayId = createId("task");
+  const doneId = createId("task");
+  const overdueId = createId("task");
+
   await db.insert(tasks).values([
     {
-      id: createId("task"),
+      id: dueTodayId,
       projectId,
       title: "Due today",
       status: "todo",
       priority: "high",
-      assigneeId: userId,
       dueDate: todayStart + 3600,
       position: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
     },
     {
-      id: createId("task"),
+      id: doneId,
       projectId,
       title: "Done task",
       status: "done",
       priority: "medium",
-      assigneeId: userId,
       dueDate: todayStart,
       position: 2,
       createdAt: timestamp - 86400,
@@ -96,14 +99,49 @@ async function seedWorkspace() {
       completedAt: timestamp,
     },
     {
-      id: createId("task"),
+      id: overdueId,
       projectId,
       title: "Overdue task",
       status: "todo",
       priority: "low",
-      assigneeId: userId,
       dueDate: todayStart - 86400,
       position: 3,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+  ]);
+
+  await db.insert(checklistItems).values([
+    {
+      id: createId("checklist"),
+      taskId: dueTodayId,
+      title: "Due today",
+      completed: 0,
+      assigneeId: userId,
+      dueDate: todayStart + 3600,
+      position: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    },
+    {
+      id: createId("checklist"),
+      taskId: doneId,
+      title: "Done task",
+      completed: 1,
+      assigneeId: userId,
+      dueDate: todayStart,
+      position: 1,
+      createdAt: timestamp - 86400,
+      updatedAt: timestamp,
+    },
+    {
+      id: createId("checklist"),
+      taskId: overdueId,
+      title: "Overdue task",
+      completed: 0,
+      assigneeId: userId,
+      dueDate: todayStart - 86400,
+      position: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
     },
@@ -144,15 +182,26 @@ describe("insights services", () => {
       createdAt: timestamp,
       updatedAt: timestamp,
     });
+    const teammateTicketId = createId("task");
     await db.insert(tasks).values({
-      id: createId("task"),
+      id: teammateTicketId,
       projectId,
       title: "Teammate due today",
       status: "todo",
       priority: "high",
-      assigneeId: teammateId,
       dueDate: todayStart + 7200,
       position: 4,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+    await db.insert(checklistItems).values({
+      id: createId("checklist"),
+      taskId: teammateTicketId,
+      title: "Teammate due today",
+      completed: 0,
+      assigneeId: teammateId,
+      dueDate: todayStart + 7200,
+      position: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
     });
@@ -174,6 +223,9 @@ describe("insights services", () => {
     const events = await getCalendarEvents(db, userId, { start, end });
     expect(events.length).toBeGreaterThanOrEqual(1);
     expect(events[0]?.type).toBe("task");
+    expect(events[0]?.id).toMatch(/^checklist_/);
+    expect(events[0]?.ticketId).toMatch(/^task_/);
+    expect(new Set(events.map((event) => event.id)).size).toBe(events.length);
   });
 
   it("computes analytics overview and distribution", async () => {

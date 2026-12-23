@@ -10,6 +10,7 @@ import {
   updateChecklistBodySchema,
   updateTaskBodySchema,
   updateTaskPositionBodySchema,
+  updateTaskStatusBodySchema,
 } from "@/lib/api/request-schemas";
 import { getDb } from "@/lib/db/server";
 import {
@@ -21,12 +22,15 @@ import {
   removeChecklistItem,
   updateTaskForUser,
   updateTaskPositionForUser,
+  updateTaskStatusForUser,
 } from "@/lib/services/task-service";
+import type { TicketCompletionSnapshot } from "@/lib/task/completion";
 
 export type TaskActionState = {
   status: "idle" | "error" | "success";
   message?: string;
   taskId?: string;
+  ticket?: TicketCompletionSnapshot;
 };
 
 function unauthorized(): TaskActionState {
@@ -57,8 +61,12 @@ export async function createTaskAction(
     description: formData.get("description") || null,
     status: formData.get("status") || "todo",
     priority: formData.get("priority") || "medium",
-    assigneeId: formData.get("assigneeId") || null,
-    dueDate: formData.get("dueDate") || null,
+    dueDate: formData.get("dueDate") || undefined,
+    firstTask: {
+      title: formData.get("firstTaskTitle") || undefined,
+      assigneeId: formData.get("firstTaskAssigneeId") || undefined,
+      dueDate: formData.get("firstTaskDueDate") || undefined,
+    },
   });
 
   if (!parsed.success) {
@@ -121,6 +129,40 @@ export async function moveTaskAction(input: {
   }
 }
 
+export async function updateTicketStatusAction(input: {
+  projectId: string;
+  taskId: string;
+  status: string;
+}): Promise<TaskActionState> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return unauthorized();
+  }
+
+  const parsed = updateTaskStatusBodySchema.safeParse({ status: input.status });
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid ticket status." };
+  }
+
+  try {
+    await updateTaskStatusForUser(
+      getDb(),
+      userId,
+      input.taskId,
+      parsed.data.status,
+    );
+    revalidateTaskPaths(input.projectId, input.taskId);
+    revalidatePath("/dashboard");
+    return { status: "success", message: "Task moved." };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { status: "error", message: error.message };
+    }
+    throw error;
+  }
+}
+
 export async function updateTaskAction(
   projectId: string,
   taskId: string,
@@ -133,17 +175,12 @@ export async function updateTaskAction(
     return unauthorized();
   }
 
-  const assigneeRaw = formData.get("assigneeId");
   const parsed = updateTaskBodySchema.safeParse({
     title: formData.get("title") || undefined,
     description: formData.get("description") || null,
     status: formData.get("status") || undefined,
     priority: formData.get("priority") || undefined,
-    assigneeId:
-      assigneeRaw === null || assigneeRaw === ""
-        ? null
-        : String(assigneeRaw),
-    dueDate: formData.get("dueDate") || null,
+    dueDate: formData.get("dueDate") || undefined,
   });
 
   if (!parsed.success) {
@@ -229,15 +266,69 @@ export async function addChecklistItemAction(
 
   const parsed = createChecklistBodySchema.safeParse({
     title: formData.get("title"),
+    assigneeId: formData.get("assigneeId") || undefined,
+    dueDate: formData.get("dueDate") || undefined,
   });
   if (!parsed.success) {
-    return { status: "error", message: "Enter a checklist item." };
+    return { status: "error", message: "Enter a task title." };
   }
 
   try {
-    await addChecklistItem(getDb(), userId, taskId, parsed.data.title);
+    const created = await addChecklistItem(
+      getDb(),
+      userId,
+      taskId,
+      parsed.data,
+    );
     revalidateTaskPaths(projectId, taskId);
-    return { status: "success", message: "Checklist item added." };
+    return {
+      status: "success",
+      message: "Checklist item added.",
+      ticket: created?.ticket,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { status: "error", message: error.message };
+    }
+    throw error;
+  }
+}
+
+export async function updateChecklistItemAction(input: {
+  projectId: string;
+  taskId: string;
+  checklistId: string;
+  title?: string;
+  completed?: boolean;
+  assigneeId?: string;
+  dueDate?: string;
+}): Promise<TaskActionState> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return unauthorized();
+  }
+
+  const parsed = updateChecklistBodySchema.safeParse({
+    title: input.title,
+    completed: input.completed,
+    assigneeId: input.assigneeId,
+    dueDate: input.dueDate,
+  });
+  if (!parsed.success) {
+    return { status: "error", message: "Invalid task update." };
+  }
+
+  try {
+    const updated = await patchChecklistItem(
+      getDb(),
+      userId,
+      input.checklistId,
+      parsed.data,
+    );
+    revalidateTaskPaths(input.projectId, input.taskId);
+    revalidatePath("/dashboard");
+    return { status: "success", ticket: updated?.ticket };
   } catch (error) {
     if (error instanceof ApiError) {
       return { status: "error", message: error.message };
@@ -266,9 +357,15 @@ export async function toggleChecklistItemAction(input: {
   }
 
   try {
-    await patchChecklistItem(getDb(), userId, input.checklistId, parsed.data);
+    const updated = await patchChecklistItem(
+      getDb(),
+      userId,
+      input.checklistId,
+      parsed.data,
+    );
     revalidateTaskPaths(input.projectId, input.taskId);
-    return { status: "success" };
+    revalidatePath("/dashboard");
+    return { status: "success", ticket: updated?.ticket };
   } catch (error) {
     if (error instanceof ApiError) {
       return { status: "error", message: error.message };
@@ -289,9 +386,13 @@ export async function removeChecklistItemAction(input: {
   }
 
   try {
-    await removeChecklistItem(getDb(), userId, input.checklistId);
+    const removed = await removeChecklistItem(
+      getDb(),
+      userId,
+      input.checklistId,
+    );
     revalidateTaskPaths(input.projectId, input.taskId);
-    return { status: "success" };
+    return { status: "success", ticket: removed.ticket };
   } catch (error) {
     if (error instanceof ApiError) {
       return { status: "error", message: error.message };

@@ -126,7 +126,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
                 {assignedTasks.map((task) => (
                   <li key={task.id} className="py-3 first:pt-0 last:pb-0">
                     <Link
-                      href={`/projects/${task.projectId}/tasks/${task.id}`}
+                      href={`/projects/${task.projectId}/tasks/${task.ticketId}`}
                       className="text-sm text-zinc-100 hover:underline"
                     >
                       {task.title}

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, like, or, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/lib/db/client";
 import { createId, nowUnix } from "@/lib/db/id";
-import { activities, tasks } from "@/lib/db/schema";
+import { activities, checklistItems, tasks } from "@/lib/db/schema";
 
 export interface ListTasksQuery {
   status?: string;
@@ -30,7 +30,13 @@ export async function listTasksForProject(
     conditions.push(eq(tasks.priority, query.priority));
   }
   if (query.assigneeId) {
-    conditions.push(eq(tasks.assigneeId, query.assigneeId));
+    conditions.push(
+      sql`exists (
+        select 1 from ${checklistItems}
+        where ${checklistItems.taskId} = ${tasks.id}
+          and ${checklistItems.assigneeId} = ${query.assigneeId}
+      )`,
+    );
   }
   if (query.search) {
     const pattern = `%${query.search}%`;
@@ -76,7 +82,7 @@ export async function createTask(
     priority: string;
     assigneeId?: string | null;
     reporterId?: string | null;
-    dueDate?: number | null;
+    dueDate: number;
     position: number;
   },
 ) {
@@ -92,7 +98,7 @@ export async function createTask(
       priority: input.priority,
       assigneeId: input.assigneeId ?? null,
       reporterId: input.reporterId ?? null,
-      dueDate: input.dueDate ?? null,
+      dueDate: input.dueDate,
       position: input.position,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -111,10 +117,11 @@ export async function updateTask(
     status: string;
     priority: string;
     assigneeId: string | null;
-    dueDate: number | null;
+    dueDate: number;
     position: number;
     completedAt: number | null;
     archivedAt: number | null;
+    statusBeforeDone: string | null;
   }>,
 ) {
   return db

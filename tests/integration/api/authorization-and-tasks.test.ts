@@ -11,8 +11,11 @@ import {
 import {
   addComment,
   createTaskForProject,
+  getTaskDetail,
   getTasksForProject,
+  patchChecklistItem,
   updateTaskPositionForUser,
+  updateTaskStatusForUser,
 } from "@/lib/services/task-service";
 import { getDashboardOverview } from "@/lib/services/dashboard-service";
 import {
@@ -185,14 +188,18 @@ describe("authorization boundaries", () => {
       priority: "medium",
       color: "#111111",
     });
+    await addProjectMemberForUser(db, userId, project.id!, {
+      userId: memberId,
+      role: "member",
+    });
     await createTaskForProject(db, userId, project.id!, {
       title: "Mine",
-      assigneeId: memberId,
+      firstTask: { assigneeId: memberId },
     });
 
     const overview = await getDashboardOverview(db, memberId);
     expect(overview.kpis.openTasks).toBe(1);
-    expect(overview.kpis.todayTasks).toBe(0);
+    expect(overview.kpis.todayTasks).toBe(1);
   });
 
   it("hides members-only project tasks from dashboard insights", async () => {
@@ -330,12 +337,15 @@ describe("task workflow", () => {
     expect(moved.status).toBe("in_progress");
     expect(moved.position).toBe(1);
 
-    const completed = await updateTaskPositionForUser(db, userId, task!.id, {
-      status: "done",
-      position: 1,
+    const detail = await getTaskDetail(db, userId, task!.id);
+    await patchChecklistItem(db, userId, detail.checklist[0]!.id, {
+      completed: true,
     });
-    expect(completed.status).toBe("done");
-    expect(completed.position).toBe(1);
+    const completed = await getTaskDetail(db, userId, task!.id);
+    expect(completed.status).toBe("in_progress");
+    await updateTaskStatusForUser(db, userId, task!.id, "done");
+    const closed = await getTaskDetail(db, userId, task!.id);
+    expect(closed.status).toBe("done");
 
     const comment = await addComment(db, userId, task!.id, "Looks good");
     expect(comment.content).toBe("Looks good");

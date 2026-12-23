@@ -1,5 +1,7 @@
 import { hash } from "bcryptjs";
 import { eq } from "drizzle-orm";
+import { requireUnixDate } from "@/lib/api/schemas";
+import { todayIsoDate } from "@/lib/task/dates";
 import type { AppDatabase } from "./client";
 import {
   DEMO_PROJECT_NAME,
@@ -11,6 +13,7 @@ import {
 import { createId, nowUnix } from "./id";
 import {
   activities,
+  checklistItems,
   comments,
   notifications,
   projectMembers,
@@ -43,6 +46,7 @@ export {
  */
 export async function seedDemoData(db: AppDatabase): Promise<SeedResult> {
   const timestamp = nowUnix();
+  const dueDate = requireUnixDate(todayIsoDate());
   const userId = createId("user");
   const workspaceId = createId("workspace");
   const workspaceMemberId = createId("wsmem");
@@ -129,8 +133,21 @@ export async function seedDemoData(db: AppDatabase): Promise<SeedResult> {
     description: "UI リファレンスに沿ってログイン画面を実装する",
     status: "todo",
     priority: "high",
-    assigneeId: userId,
+    assigneeId: null,
     reporterId: userId,
+    dueDate,
+    position: 1,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+
+  await db.insert(checklistItems).values({
+    id: createId("checklist"),
+    taskId,
+    title: DEMO_TASK_TITLE,
+    completed: 0,
+    assigneeId: userId,
+    dueDate,
     position: 1,
     createdAt: timestamp,
     updatedAt: timestamp,

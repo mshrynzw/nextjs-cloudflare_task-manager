@@ -10,7 +10,7 @@ SCR-005
 
 ### 画面名
 
-Task Board
+Ticket Board
 
 ### URL
 
@@ -20,9 +20,9 @@ Task Board
 
 ### 目的
 
-Task Board画面は、プロジェクト内のタスクをカンバン形式で管理する画面である。
+Ticket Board画面は、プロジェクト内のチケットをカンバン形式で管理する画面である。
 
-ユーザーはタスクの追加・編集・移動・検索・フィルターを行い、プロジェクトの進捗を視覚的に把握できる。
+ユーザーはチケットの追加・編集・移動・検索・フィルターを行い、プロジェクトの進捗を視覚的に把握できる。
 
 ---
 
@@ -34,7 +34,7 @@ Task Board画面は、プロジェクト内のタスクをカンバン形式で�
 +-----------+--------------------------------------------------------------+
 | Sidebar   | Breadcrumb                                                   |
 |           |--------------------------------------------------------------|
-|           | Search     Filter     Sort     New Task                      |
+|           | Search     Filter     Sort     New Ticket                    |
 |           |--------------------------------------------------------------|
 |           | Backlog | Todo | In Progress | Review | Done                 |
 |           |         |      |             |        |                      |
@@ -88,11 +88,13 @@ Kanban
 - Review
 - Done
 
+未完了タスクが残るチケットは Done にできない。全タスク完了だけでは Done に自動移動しない。
+
 各カラムには
 
 - タイトル
 - 件数
-- Add Task ボタン
+- Add Ticket ボタン
 
 を表示する。
 
@@ -243,18 +245,18 @@ DeleteのみDanger表示。
 
 ## 12. Empty State
 
-カラム内にタスクが存在しない場合
+カラム内にチケットが存在しない場合
 
 表示
 
 - アイコン
 - メッセージ
-- Add Taskボタン
+- Add Ticketボタン
 
 例
 
 ```text
-No tasks.
+No tickets.
 
 Create a task to get started.
 ```
@@ -372,7 +374,7 @@ Task Card
 
 ---
 
-### Add Task
+### Add Ticket
 
 Dialog
 

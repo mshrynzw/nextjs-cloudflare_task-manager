@@ -37,7 +37,7 @@ test.describe("critical user journey", () => {
     await page.getByRole("link", { name: "ボードを開く" }).click();
     await expect(page).toHaveURL(/\/board/);
     await expect(
-      page.getByRole("heading", { name: "タスクボード" }),
+      page.getByRole("heading", { name: "チケットボード" }),
     ).toBeVisible();
 
     await page.getByRole("link", { name: DEMO_TASK_TITLE }).click();

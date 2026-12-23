@@ -10,9 +10,9 @@ import {
   listProjectIdsInWorkspace,
   removeProjectMembershipsForUserInProjects,
   removeWorkspaceMember,
-  unassignTasksForUserInProjects,
   updateWorkspaceMemberRole,
 } from "@/lib/repositories/workspace-repository";
+import { countIncompleteAssignedTasks } from "@/lib/repositories/support-repository";
 
 function asRole(role: string): MembershipRole {
   return role as MembershipRole;
@@ -160,7 +160,16 @@ export async function removeWorkspaceMemberForUser(
   );
 
   const projectIds = await listProjectIdsInWorkspace(db, workspaceId);
-  await unassignTasksForUserInProjects(db, targetUserId, projectIds);
+  const assignedOpen = await countIncompleteAssignedTasks(
+    db,
+    targetUserId,
+    projectIds,
+  );
+  if (assignedOpen > 0) {
+    throw conflict(
+      "Reassign this member's incomplete tasks before removing them.",
+    );
+  }
   await removeProjectMembershipsForUserInProjects(db, targetUserId, projectIds);
   await removeWorkspaceMember(db, workspaceId, targetUserId);
 

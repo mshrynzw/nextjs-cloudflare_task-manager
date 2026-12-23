@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 export interface CalendarEvent {
   id: string;
+  ticketId: string;
   title: string;
   start: string;
   end: string;
@@ -276,7 +277,7 @@ export function CalendarView({ events, initialDate }: CalendarViewProps) {
                 className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-3"
               >
                 <Link
-                  href={`/projects/${event.projectId}/tasks/${event.id}`}
+                  href={`/projects/${event.projectId}/tasks/${event.ticketId}`}
                   className="text-sm font-medium text-zinc-100 hover:underline"
                 >
                   {event.title}
@@ -323,7 +324,7 @@ function UpcomingList({
       {upcoming.map((event) => (
         <li key={event.id} className="flex items-start justify-between gap-2">
           <Link
-            href={`/projects/${event.projectId}/tasks/${event.id}`}
+            href={`/projects/${event.projectId}/tasks/${event.ticketId}`}
             className="truncate text-sm text-zinc-300 hover:underline"
           >
             {event.title}

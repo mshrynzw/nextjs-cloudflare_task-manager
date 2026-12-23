@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { StatCard } from "@/components/feedback/stat-card";
 import { buttonVariants } from "@/components/ui/button";
 import { DashboardScopeSelect } from "@/features/dashboard/components/dashboard-scope-select";
+import { DashboardTaskList } from "@/features/dashboard/components/dashboard-task-list";
 import { ProgressBar } from "@/features/project/components/progress-bar";
 import { getDb } from "@/lib/db/server";
 import { getI18n, intlLocale } from "@/lib/i18n/get-i18n";
@@ -64,14 +65,14 @@ export default async function DashboardPage({
 
         <section className="grid gap-4 lg:grid-cols-2">
           <Panel title={t.dashboard.todayTasksPanel}>
-            <TaskList
+            <DashboardTaskList
               tasks={data.todayTasks}
               empty={t.dashboard.emptyToday}
               dash={t.common.dash}
             />
           </Panel>
           <Panel title={t.dashboard.overduePanel}>
-            <TaskList
+            <DashboardTaskList
               tasks={data.overdueTasks}
               empty={t.dashboard.emptyOverdue}
               dash={t.common.dash}
@@ -128,7 +129,7 @@ export default async function DashboardPage({
           </Panel>
 
           <Panel title={t.dashboard.upcoming}>
-            <TaskList
+            <DashboardTaskList
               tasks={data.upcomingTasks}
               empty={t.dashboard.emptyUpcoming}
               dash={t.common.dash}
@@ -244,58 +245,6 @@ function Panel({
       </div>
       {children}
     </section>
-  );
-}
-
-function TaskList({
-  tasks,
-  empty,
-  dash,
-  danger,
-}: {
-  tasks: Array<{
-    id: string;
-    title: string;
-    projectId: string;
-    projectName: string;
-    dueDate: string | null;
-    priority: string;
-  }>;
-  empty: string;
-  dash: string;
-  danger?: boolean;
-}) {
-  if (tasks.length === 0) {
-    return <p className="text-sm text-zinc-500">{empty}</p>;
-  }
-
-  return (
-    <ul className="divide-y divide-zinc-800/80">
-      {tasks.map((task) => (
-        <li
-          key={task.id}
-          className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
-        >
-          <div className="min-w-0">
-            <Link
-              href={`/projects/${task.projectId}/tasks/${task.id}`}
-              className="truncate text-sm text-zinc-100 hover:underline"
-            >
-              {task.title}
-            </Link>
-            <p className="mt-0.5 text-xs text-zinc-500">{task.projectName}</p>
-          </div>
-          <span
-            className={cn(
-              "shrink-0 text-[11px] tabular-nums",
-              danger ? "text-rose-400" : "text-zinc-500",
-            )}
-          >
-            {task.dueDate?.slice(0, 10) ?? dash}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

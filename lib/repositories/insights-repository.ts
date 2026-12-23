@@ -9,7 +9,6 @@ import {
   isNull,
   lt,
   lte,
-  ne,
   or,
   sql,
   type SQL,
@@ -22,6 +21,7 @@ import {
 } from "@/lib/db/access";
 import {
   activities,
+  checklistItems,
   projectMembers,
   projects,
   tasks,
@@ -30,17 +30,52 @@ import {
 } from "@/lib/db/schema";
 
 /** Dashboard KPIs / task lists: visible projects, assigned to the current user. */
-function assignedAccessibleTaskWhere(userId: string, extra: SQL[] = []) {
+function assignedAccessibleWorkWhere(userId: string, extra: SQL[] = []) {
   return and(
     isNull(tasks.archivedAt),
     isNull(projects.archivedAt),
     canReadProjectSql(),
-    eq(tasks.assigneeId, userId),
+    eq(checklistItems.assigneeId, userId),
     ...extra,
   );
 }
 
 /** Lean task rows for analytics / insights (no description). */
+export async function listAccessibleWorkItemsForUser(
+  db: AppDatabase,
+  userId: string,
+) {
+  return db
+    .select({
+      id: checklistItems.id,
+      ticketId: tasks.id,
+      title: checklistItems.title,
+      completed: checklistItems.completed,
+      status: tasks.status,
+      priority: tasks.priority,
+      projectId: tasks.projectId,
+      projectName: projects.name,
+      assigneeId: checklistItems.assigneeId,
+      dueDate: checklistItems.dueDate,
+      createdAt: checklistItems.createdAt,
+      updatedAt: checklistItems.updatedAt,
+    })
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
+    .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
+    .leftJoin(projectMembers, projectMembershipJoin(userId))
+    .where(
+      and(
+        isNull(tasks.archivedAt),
+        isNull(projects.archivedAt),
+        canReadProjectSql(),
+      ),
+    )
+    .orderBy(desc(checklistItems.updatedAt))
+    .all();
+}
+
 export async function listAccessibleTasksForUser(
   db: AppDatabase,
   userId: string,
@@ -83,17 +118,18 @@ export async function getAccessibleTaskKpis(
   const row = await db
     .select({
       total: sql<number>`count(*)`,
-      completed: sql<number>`sum(case when ${tasks.status} = 'done' then 1 else 0 end)`,
-      open: sql<number>`sum(case when ${tasks.status} != 'done' then 1 else 0 end)`,
-      overdue: sql<number>`sum(case when ${tasks.status} != 'done' and ${tasks.dueDate} is not null and ${tasks.dueDate} < ${todayStart} then 1 else 0 end)`,
-      todayDue: sql<number>`sum(case when ${tasks.status} != 'done' and ${tasks.dueDate} is not null and ${tasks.dueDate} >= ${todayStart} and ${tasks.dueDate} <= ${todayEnd} then 1 else 0 end)`,
-      completedToday: sql<number>`sum(case when ${tasks.completedAt} is not null and ${tasks.completedAt} >= ${todayStart} and ${tasks.completedAt} <= ${todayEnd} then 1 else 0 end)`,
+      completed: sql<number>`sum(case when ${checklistItems.completed} = 1 then 1 else 0 end)`,
+      open: sql<number>`sum(case when ${checklistItems.completed} = 0 then 1 else 0 end)`,
+      overdue: sql<number>`sum(case when ${checklistItems.completed} = 0 and ${checklistItems.dueDate} < ${todayStart} then 1 else 0 end)`,
+      todayDue: sql<number>`sum(case when ${checklistItems.completed} = 0 and ${checklistItems.dueDate} >= ${todayStart} and ${checklistItems.dueDate} <= ${todayEnd} then 1 else 0 end)`,
+      completedToday: sql<number>`sum(case when ${checklistItems.completed} = 1 and ${checklistItems.updatedAt} >= ${todayStart} and ${checklistItems.updatedAt} <= ${todayEnd} then 1 else 0 end)`,
     })
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
-    .where(assignedAccessibleTaskWhere(userId))
+    .where(assignedAccessibleWorkWhere(userId))
     .get();
 
   return {
@@ -107,13 +143,15 @@ export async function getAccessibleTaskKpis(
 }
 
 const taskSummarySelect = {
-  id: tasks.id,
-  title: tasks.title,
+  id: checklistItems.id,
+  ticketId: tasks.id,
+  title: checklistItems.title,
+  ticketTitle: tasks.title,
   status: tasks.status,
   priority: tasks.priority,
   projectId: tasks.projectId,
   projectName: projects.name,
-  dueDate: tasks.dueDate,
+  dueDate: checklistItems.dueDate,
 };
 
 export async function listAccessibleOpenTasksDueBetween(
@@ -125,18 +163,19 @@ export async function listAccessibleOpenTasksDueBetween(
 ) {
   return db
     .select(taskSummarySelect)
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
     .where(
-      assignedAccessibleTaskWhere(userId, [
-        ne(tasks.status, "done"),
-        gte(tasks.dueDate, startUnix),
-        lte(tasks.dueDate, endUnix),
+      assignedAccessibleWorkWhere(userId, [
+        eq(checklistItems.completed, 0),
+        gte(checklistItems.dueDate, startUnix),
+        lte(checklistItems.dueDate, endUnix),
       ]),
     )
-    .orderBy(asc(tasks.dueDate))
+    .orderBy(asc(checklistItems.dueDate))
     .limit(limit)
     .all();
 }
@@ -149,17 +188,18 @@ export async function listAccessibleOverdueTasks(
 ) {
   return db
     .select(taskSummarySelect)
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
     .where(
-      assignedAccessibleTaskWhere(userId, [
-        ne(tasks.status, "done"),
-        lt(tasks.dueDate, beforeUnix),
+      assignedAccessibleWorkWhere(userId, [
+        eq(checklistItems.completed, 0),
+        lt(checklistItems.dueDate, beforeUnix),
       ]),
     )
-    .orderBy(asc(tasks.dueDate))
+    .orderBy(asc(checklistItems.dueDate))
     .limit(limit)
     .all();
 }
@@ -172,17 +212,18 @@ export async function listAccessibleUpcomingTasks(
 ) {
   return db
     .select(taskSummarySelect)
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
     .where(
-      assignedAccessibleTaskWhere(userId, [
-        ne(tasks.status, "done"),
-        gte(tasks.dueDate, afterUnix + 1),
+      assignedAccessibleWorkWhere(userId, [
+        eq(checklistItems.completed, 0),
+        gte(checklistItems.dueDate, afterUnix + 1),
       ]),
     )
-    .orderBy(asc(tasks.dueDate))
+    .orderBy(asc(checklistItems.dueDate))
     .limit(limit)
     .all();
 }
@@ -302,34 +343,36 @@ export async function listTasksInDateRange(
     isNull(tasks.archivedAt),
     isNull(projects.archivedAt),
     canReadProjectSql(),
-    gte(tasks.dueDate, startUnix),
-    lte(tasks.dueDate, endUnix),
+    gte(checklistItems.dueDate, startUnix),
+    lte(checklistItems.dueDate, endUnix),
   ];
 
   if (filters?.projectId) {
     conditions.push(eq(tasks.projectId, filters.projectId));
   }
   if (filters?.assigneeId) {
-    conditions.push(eq(tasks.assigneeId, filters.assigneeId));
+    conditions.push(eq(checklistItems.assigneeId, filters.assigneeId));
   }
 
   return db
     .select({
-      id: tasks.id,
-      title: tasks.title,
+      id: checklistItems.id,
+      ticketId: tasks.id,
+      title: checklistItems.title,
       status: tasks.status,
       priority: tasks.priority,
       projectId: tasks.projectId,
       projectName: projects.name,
-      assigneeId: tasks.assigneeId,
-      dueDate: tasks.dueDate,
+      assigneeId: checklistItems.assigneeId,
+      dueDate: checklistItems.dueDate,
     })
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
     .where(and(...conditions))
-    .orderBy(tasks.dueDate)
+    .orderBy(checklistItems.dueDate)
     .all();
 }
 
@@ -352,13 +395,14 @@ export async function listMemberWorkload(
       userId: users.id,
       name: users.name,
       assignedTasks: sql<number>`count(*)`,
-      completedTasks: sql<number>`sum(case when ${tasks.status} = 'done' then 1 else 0 end)`,
+      completedTasks: sql<number>`sum(case when ${checklistItems.completed} = 1 then 1 else 0 end)`,
     })
-    .from(tasks)
+    .from(checklistItems)
+    .innerJoin(tasks, eq(tasks.id, checklistItems.taskId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
     .innerJoin(workspaceMembers, workspaceMembershipJoin(userId))
     .leftJoin(projectMembers, projectMembershipJoin(userId))
-    .innerJoin(users, eq(users.id, tasks.assigneeId))
+    .innerJoin(users, eq(users.id, checklistItems.assigneeId))
     .where(and(...conditions))
     .groupBy(users.id, users.name)
     .all();

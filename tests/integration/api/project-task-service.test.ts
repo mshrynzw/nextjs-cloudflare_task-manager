@@ -14,6 +14,8 @@ import {
 } from "@/lib/services/project-service";
 import {
   createTaskForProject,
+  getTaskDetail,
+  patchChecklistItem,
   updateTaskStatusForUser,
 } from "@/lib/services/task-service";
 import { createTestDatabase } from "../../helpers/db";
@@ -94,11 +96,21 @@ describe("project and task services", () => {
       "done",
     ] as const;
     for (const [index, status] of statuses.entries()) {
-      await createTaskForProject(db, userId, project.id!, {
+      const created = await createTaskForProject(db, userId, project.id!, {
         title: `Task ${index}`,
-        status,
+        status: status === "done" ? "review" : status,
         priority: "medium",
       });
+      if (status === "done" && created) {
+        const detail = await getTaskDetail(db, userId, created.id);
+        const firstTask = detail.checklist[0];
+        if (firstTask) {
+          await patchChecklistItem(db, userId, firstTask.id, {
+            completed: true,
+          });
+          await updateTaskStatusForUser(db, userId, created.id, "done");
+        }
+      }
     }
 
     const detail = await getProject(db, userId, project.id!);
@@ -156,7 +168,15 @@ describe("project and task services", () => {
       priority: "high",
     });
 
-    const updated = await updateTaskStatusForUser(db, userId, task!.id, "done");
+    const detail = await getTaskDetail(db, userId, task!.id);
+    const firstTask = detail.checklist[0];
+    expect(firstTask).toBeTruthy();
+    await patchChecklistItem(db, userId, firstTask!.id, { completed: true });
+    const completedTasks = await getTaskDetail(db, userId, task!.id);
+    expect(completedTasks.status).toBe("todo");
+
+    await updateTaskStatusForUser(db, userId, task!.id, "done");
+    const updated = await getTaskDetail(db, userId, task!.id);
 
     expect(updated.status).toBe("done");
     expect(updated.completedAt).toBeTruthy();

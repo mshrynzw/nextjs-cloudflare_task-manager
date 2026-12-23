@@ -96,13 +96,21 @@ export const listTasksQuerySchema = z.object({
   order: z.enum(["asc", "desc"]).optional(),
 });
 
+const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 export const createTaskBodySchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).nullable().optional(),
   status: taskStatusSchema.optional(),
   priority: taskPrioritySchema.optional(),
-  assigneeId: z.string().nullable().optional(),
-  dueDate: z.string().nullable().optional(),
+  dueDate: isoDateSchema.optional(),
+  firstTask: z
+    .object({
+      title: z.string().trim().min(1).max(200).optional(),
+      assigneeId: z.string().min(1).optional(),
+      dueDate: isoDateSchema.optional(),
+    })
+    .optional(),
 });
 
 export const updateTaskBodySchema = z.object({
@@ -110,8 +118,7 @@ export const updateTaskBodySchema = z.object({
   description: z.string().trim().max(5000).nullable().optional(),
   status: taskStatusSchema.optional(),
   priority: taskPrioritySchema.optional(),
-  assigneeId: z.string().nullable().optional(),
-  dueDate: z.string().nullable().optional(),
+  dueDate: isoDateSchema.optional(),
 });
 
 export const updateTaskStatusBodySchema = z.object({
@@ -133,12 +140,16 @@ export const updateCommentBodySchema = z.object({
 
 export const createChecklistBodySchema = z.object({
   title: z.string().trim().min(1).max(200),
+  assigneeId: z.string().min(1).optional(),
+  dueDate: isoDateSchema.optional(),
 });
 
 export const updateChecklistBodySchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   completed: z.boolean().optional(),
   position: z.number().optional(),
+  assigneeId: z.string().min(1).optional(),
+  dueDate: isoDateSchema.optional(),
 });
 
 export const updateUserBodySchema = z.object({

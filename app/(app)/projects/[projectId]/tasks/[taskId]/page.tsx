@@ -103,11 +103,7 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
               <TaskDetailForm
                 projectId={projectId}
                 task={task}
-                members={project.members.map((member) => ({
-                  id: member.id,
-                  name: member.name,
-                  image: member.image,
-                }))}
+                workTasks={task.checklist}
                 canEdit={project.canEdit}
               />
             </section>
@@ -122,6 +118,14 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
             <ChecklistSection
               projectId={projectId}
               taskId={taskId}
+              ticketStatus={task.status}
+              ticketDueDate={task.dueDate}
+              currentUserId={userId}
+              members={project.members.map((member) => ({
+                id: member.id,
+                name: member.name,
+                image: member.image,
+              }))}
               items={task.checklist}
               canEdit={project.canEdit}
             />

@@ -1,5 +1,7 @@
 import { hash } from "bcryptjs";
 import { and, eq, inArray } from "drizzle-orm";
+import { requireUnixDate } from "@/lib/api/schemas";
+import { todayIsoDate } from "@/lib/task/dates";
 import type { AppDatabase } from "./client";
 import { createId, nowUnix } from "./id";
 import {
@@ -47,6 +49,12 @@ export interface PortfolioSeedResult {
 }
 
 const DAY = 24 * 60 * 60;
+
+function unixDateFromOffset(days: number): number {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return requireUnixDate(todayIsoDate(date));
+}
 
 /** D1 allows ~100 bound parameters per query; stay under that. */
 const D1_SAFE_BOUND_PARAMS = 90;
@@ -508,7 +516,9 @@ export async function seedPortfolioData(
           : TASK_TITLES[(projectIndex * 5 + taskIndex) % TASK_TITLES.length];
       const createdAt = now - (projectIndex * 5 + taskIndex) * DAY;
       const dueDate =
-        status === "done" ? createdAt + 2 * DAY : now + (taskIndex + 1) * DAY;
+        status === "done"
+          ? unixDateFromOffset(-2)
+          : unixDateFromOffset(taskIndex + 1);
 
       await db.insert(tasks).values({
         id: taskId,
@@ -517,7 +527,7 @@ export async function seedPortfolioData(
         description: `${PROJECT_SPECS[projectIndex]?.name ?? "プロジェクト"}向け: ${title}`,
         status,
         priority,
-        assigneeId,
+        assigneeId: null,
         reporterId: demoUserId,
         startDate: createdAt,
         dueDate,
@@ -528,9 +538,38 @@ export async function seedPortfolioData(
       });
       taskCount += 1;
 
+      const workTitles = [title, `${title} の確認`, `${title} の仕上げ`];
+      const workCount = status === "done" ? 2 : 1 + (taskIndex % 3);
+      for (let workIndex = 0; workIndex < workCount; workIndex += 1) {
+        const workDue =
+          status === "done"
+            ? dueDate
+            : workIndex === 0 && taskIndex % 5 === 1
+              ? unixDateFromOffset(-1)
+              : workIndex === 0
+                ? unixDateFromOffset(0)
+                : Math.min(dueDate, unixDateFromOffset(workIndex + 1));
+        await db.insert(checklistItems).values({
+          id: createId("checklist"),
+          taskId,
+          title: workTitles[workIndex] ?? title,
+          completed: status === "done" || workIndex < taskIndex % 2 ? 1 : 0,
+          assigneeId:
+            workIndex === 0 && taskIndex % 3 === 0
+              ? demoUserId
+              : (memberIds[(taskIndex + workIndex) % memberIds.length] ??
+                demoUserId),
+          dueDate: workDue,
+          position: workIndex + 1,
+          createdAt,
+          updatedAt: createdAt + 1800,
+        });
+      }
+
       const commentsForTask = taskIndex % 3 === 0 ? 2 : 1;
       for (let c = 0; c < commentsForTask; c += 1) {
-        const authorId = memberIds[(taskIndex + c) % memberIds.length] ?? demoUserId;
+        const authorId =
+          memberIds[(taskIndex + c) % memberIds.length] ?? demoUserId;
         await db.insert(comments).values({
           id: createId("comment"),
           taskId,

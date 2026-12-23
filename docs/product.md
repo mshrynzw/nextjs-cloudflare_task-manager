@@ -172,6 +172,8 @@ Project
  ↓
 Progress
  ↓
+Tickets
+ ↓
 Tasks
  ↓
 Activity

@@ -26,7 +26,7 @@ import {
 } from "@/lib/repositories/settings-repository";
 import {
   listAccessibleProjectsForUser,
-  listAccessibleTasksForUser,
+  listAccessibleWorkItemsForUser,
   listRecentActivitiesForUser,
 } from "@/lib/repositories/insights-repository";
 
@@ -64,7 +64,7 @@ export async function getProfilePageData(
 ) {
   const profile = await getUserPublicProfile(db, actorUserId, userId);
   const [tasks, projects, activities] = await Promise.all([
-    listAccessibleTasksForUser(db, actorUserId),
+    listAccessibleWorkItemsForUser(db, actorUserId),
     listAccessibleProjectsForUser(db, actorUserId, 12),
     listRecentActivitiesForUser(db, actorUserId, 8),
   ]);
@@ -74,8 +74,9 @@ export async function getProfilePageData(
     .slice(0, 8)
     .map((task) => ({
       id: task.id,
+      ticketId: task.ticketId,
       title: task.title,
-      status: task.status,
+      status: task.completed ? "done" : task.status,
       priority: task.priority,
       projectId: task.projectId,
       projectName: task.projectName,
@@ -83,7 +84,7 @@ export async function getProfilePageData(
     }));
 
   const completedAssigned = tasks.filter(
-    (task) => task.assigneeId === userId && task.status === "done",
+    (task) => task.assigneeId === userId && task.completed,
   ).length;
   const totalAssigned = tasks.filter(
     (task) => task.assigneeId === userId,

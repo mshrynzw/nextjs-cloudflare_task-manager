@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { findProjectMembership } from "@/lib/auth/membership";
-import { findTaskById } from "@/lib/repositories/task-repository";
 import {
   addProjectMemberForUser,
   createProjectForUser,
@@ -101,7 +100,7 @@ describe("workspace member management", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("removes project membership and unassigns tasks when leaving the workspace", async () => {
+  it("rejects removing a workspace member who still owns incomplete tasks", async () => {
     const { db, userId, memberId, workspaceId } =
       await seedWorkspaceOwnerAndMember();
     const project = await createProjectForUser(db, userId, {
@@ -117,23 +116,16 @@ describe("workspace member management", () => {
     });
     const task = await createTaskForProject(db, userId, project.id!, {
       title: "Assigned work",
-      assigneeId: memberId,
+      firstTask: { assigneeId: memberId },
     });
     expect(task).not.toBeNull();
-    if (!task) {
-      throw new Error("Expected task to be created");
-    }
 
-    await removeWorkspaceMemberForUser(db, userId, workspaceId, memberId);
+    await expect(
+      removeWorkspaceMemberForUser(db, userId, workspaceId, memberId),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
 
     const membership = await findProjectMembership(db, memberId, project.id!);
-    expect(membership).toBeUndefined();
-
-    const updatedTask = await findTaskById(db, task.id);
-    expect(updatedTask?.assigneeId).toBeNull();
-
-    const members = await getWorkspaceMembersForUser(db, userId, workspaceId);
-    expect(members.map((member) => member.id)).not.toContain(memberId);
+    expect(membership).toBeTruthy();
   });
 
   it("rejects outsiders from listing workspace members", async () => {
