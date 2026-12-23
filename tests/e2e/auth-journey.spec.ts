@@ -20,7 +20,9 @@ test.describe("critical user journey", () => {
   }) => {
     await signIn(page);
 
-    await expect(page.getByRole("heading", { name: "概要" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "ダッシュボード" }),
+    ).toBeVisible();
 
     await page
       .getByRole("navigation", { name: "メイン" })

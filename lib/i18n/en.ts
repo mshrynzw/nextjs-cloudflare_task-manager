@@ -2,7 +2,7 @@ import type { Dictionary } from "@/lib/i18n/ja";
 
 export const en: Dictionary = {
   nav: {
-    overview: "Overview",
+    overview: "Dashboard",
     projects: "Projects",
     calendar: "Calendar",
     analytics: "Analytics",
@@ -76,7 +76,7 @@ export const en: Dictionary = {
     registerRetry: "Unable to create an account. Please try again.",
   },
   dashboard: {
-    title: "Overview",
+    title: "Dashboard",
     welcome: "Welcome back, {name}.",
     welcomeFallback: "there",
     openTasks: "Open tasks",

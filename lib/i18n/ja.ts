@@ -1,6 +1,6 @@
 export const ja = {
   nav: {
-    overview: "概要",
+    overview: "ダッシュボード",
     projects: "プロジェクト",
     calendar: "カレンダー",
     analytics: "分析",
@@ -73,7 +73,7 @@ export const ja = {
     registerRetry: "アカウントを作成できませんでした。もう一度お試しください。",
   },
   dashboard: {
-    title: "概要",
+    title: "ダッシュボード",
     welcome: "おかえりなさい、{name} さん。",
     welcomeFallback: "ゲスト",
     openTasks: "未完了タスク",
