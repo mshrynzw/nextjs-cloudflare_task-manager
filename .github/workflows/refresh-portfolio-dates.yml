@@ -1,0 +1,45 @@
+name: Refresh portfolio dates
+
+on:
+  schedule:
+    - cron: "15 6 * * *"
+      timezone: "Asia/Tokyo"
+  workflow_dispatch:
+
+concurrency:
+  group: refresh-portfolio-dates
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Refresh Live Demo due dates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Refresh portfolio due dates
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIRM_PROD_PORTFOLIO_DATES: "yes"
+        run: pnpm db:refresh-portfolio-dates:prod

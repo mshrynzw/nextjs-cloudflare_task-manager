@@ -2191,3 +2191,25 @@ Projects 一覧を Dashboard と同様に、既定「参加中」、切替「す
 - プロジェクト詳細の「概要」文言は対象外
 
 ---
+
+## Phase 33 — Daily portfolio date refresh
+
+### Date
+
+2026-12-24
+
+### Summary
+
+Live Demo の見本 10 プロジェクトについて、プロジェクト期限・チケット期限・タスク期限を毎日「今日」基準へ戻す。個人プロジェクトは触らない。
+
+### Details
+
+- `scripts/refresh-portfolio-dates-prod.ts` をチケット／タスク分割後のスキーマへ更新
+- デモユーザー担当の未完了タスクは期限切れ 4 件、本日期限 6 件、残りは近日
+- タスク期限は親チケット期限以前
+- 完了状態とコメントは維持する
+- 「今日」は UTC。本番 Dashboard の日付判定に合わせる
+- `.github/workflows/refresh-portfolio-dates.yml` で毎日実行し、`workflow_dispatch` でも手動実行できる
+- `db:seed:prod` によるワークスペース再作成は使わない
+
+---

@@ -1181,6 +1181,8 @@ GitHub Environment `production` に以下を設定する:
 - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `AUTH_SECRET`
 - Vars: `APP_URL`（例: `https://task-manager.<subdomain>.workers.dev`）
 
+Live Demo の見本期限は `.github/workflows/refresh-portfolio-dates.yml` で毎日更新する。対象はポートフォリオ 10 プロジェクトの期限だけで、個人プロジェクトは触らない。手動実行は Actions → Refresh portfolio dates → `workflow_dispatch`。
+
 ---
 
 ## 47. Git Strategy

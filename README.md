@@ -88,19 +88,20 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command                 | Purpose                         |
-| ----------------------- | ------------------------------- |
-| `pnpm dev`              | Local development               |
-| `pnpm lint`             | ESLint                          |
-| `pnpm typecheck`        | TypeScript                      |
-| `pnpm test`             | Vitest unit + integration       |
-| `pnpm test:e2e`         | Playwright E2E                  |
-| `pnpm db:migrate:local` | Apply migrations to local D1    |
-| `pnpm db:migrate:prod`  | Apply migrations to prod D1     |
-| `pnpm db:seed:local`    | Portfolio seed (SQLite)         |
-| `pnpm db:seed:e2e`      | Minimal E2E seed                |
-| `pnpm db:seed:prod`     | Portfolio seed (prod D1, gated) |
-| `pnpm run deploy`       | OpenNext build + Workers deploy |
+| Command                                | Purpose                                    |
+| -------------------------------------- | ------------------------------------------ |
+| `pnpm dev`                             | Local development                          |
+| `pnpm lint`                            | ESLint                                     |
+| `pnpm typecheck`                       | TypeScript                                 |
+| `pnpm test`                            | Vitest unit + integration                  |
+| `pnpm test:e2e`                        | Playwright E2E                             |
+| `pnpm db:migrate:local`                | Apply migrations to local D1               |
+| `pnpm db:migrate:prod`                 | Apply migrations to prod D1                |
+| `pnpm db:seed:local`                   | Portfolio seed (SQLite)                    |
+| `pnpm db:seed:e2e`                     | Minimal E2E seed                           |
+| `pnpm db:seed:prod`                    | Portfolio seed (prod D1, gated)            |
+| `pnpm db:refresh-portfolio-dates:prod` | Refresh portfolio demo due dates (dry-run) |
+| `pnpm run deploy`                      | OpenNext build + Workers deploy            |
 
 ## Testing
 
@@ -132,6 +133,18 @@ $env:CONFIRM_PROD_SEED="yes"; pnpm db:seed:prod
 ```
 
 `scripts/seed-prod.ts` は Cloudflare D1 HTTP API（`wrangler login` の OAuth または `CLOUDFLARE_API_TOKEN`）で本番 D1 に書き込みます。
+
+見本プロジェクトの期限だけを今日基準へ戻す場合:
+
+```bash
+# dry-run
+pnpm db:refresh-portfolio-dates:prod
+
+# apply
+CONFIRM_PROD_PORTFOLIO_DATES=yes pnpm db:refresh-portfolio-dates:prod
+```
+
+本番では GitHub Actions の Refresh portfolio dates が毎日実行します。`db:seed:prod` は使いません。
 
 ## Documentation
 

@@ -1288,10 +1288,20 @@ drizzle/
 | `pnpm db:seed:e2e` | `seedDemoData` | 最小フィクスチャ（Playwright） |
 | `pnpm db:seed:local` | `seedPortfolioData` | リッチなローカル / デモデータ |
 | `pnpm db:seed:prod` | `seedPortfolioData` | Live Demo 用本番 D1（`CONFIRM_PROD_SEED=yes` 必須） |
-| `pnpm db:refresh-portfolio-dates:prod` | 期限のみ更新 | ポートフォリオ 10 件の deadline / due_date だけを刷新（個人プロジェクト非破壊） |
+| `pnpm db:refresh-portfolio-dates:prod` | 期限のみ更新 | ポートフォリオ 10 件のプロジェクト期限、チケット期限、タスク期限だけを「今日」基準へ再配分（個人プロジェクト非破壊） |
 
 ポートフォリオ seed は workspace slug `portfolio-demo` を idempotent に置換する。
 **注意:** `db:seed:prod` は `portfolio-demo` ワークスペース全体を消して作り直す。個人プロジェクトが同じ workspace にある場合は消えるため、期限更新だけなら `db:refresh-portfolio-dates:prod` を使う。
+
+Live Demo の見本 10 プロジェクトは、毎日期限が古くならないよう再配分する。対象は次のとおり。
+
+- プロジェクトの `start_date` / `deadline`
+- チケット（`tasks.due_date`）
+- タスク（`checklist_items.due_date`）
+
+デモユーザー担当の未完了タスクは、期限切れ 4 件、本日期限 6 件、残りは近日になるよう割り当てる。各タスク期限は親チケット期限以前とする。完了状態、コメント、個人プロジェクトは変更しない。日付の「今日」は UTC 基準とし、本番 Dashboard の日付判定に合わせる。
+
+本番では `.github/workflows/refresh-portfolio-dates.yml` が毎日実行する。手動実行もできる。ローカル適用は `CONFIRM_PROD_PORTFOLIO_DATES=yes` が必要。
 デモアカウントは `demo@example.com` / `DemoPass123!`（`lib/db/demo-credentials.ts`）。
 表示文言（ワークスペース名、プロジェクト名、タスク名、コメント、通知、役職）は日本語。
 メール・username・slug は ASCII のまま。
